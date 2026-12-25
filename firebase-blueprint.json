@@ -1,0 +1,339 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user account and career/academic profile within Campus Connect.",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "emailKey": { "type": "string" },
+        "phone": { "type": "string" },
+        "authMethod": { "type": "string", "enum": ["email", "google", "phone", "sso"] },
+        "role": {
+          "type": "string",
+          "enum": ["Student", "Faculty", "Admin", "SuperAdmin", "Placement Officer", "Society Head", "Events Organizer", "Library Head"]
+        },
+        "status": { "type": "string", "enum": ["Active", "Pending", "Denied"] },
+        "avatar": { "type": "string" },
+        "universityId": { "type": "string" },
+        "societyName": { "type": "string" },
+        "department": { "type": "string" },
+        "yearOfStudy": { "type": "string" },
+        "studentId": { "type": "string" },
+        "batch": { "type": "string" },
+        "skills": { "type": "array", "items": { "type": "string" } },
+        "achievements": { "type": "array", "items": { "type": "string" } },
+        "extracurriculars": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["name", "email", "role", "status", "universityId"]
+    },
+    "RoleAssignment": {
+      "title": "Email Role Assignment",
+      "type": "object",
+      "description": "Maps a normalized email address to a campus role, status, and optional society.",
+      "properties": {
+        "email": { "type": "string", "format": "email" },
+        "emailKey": { "type": "string" },
+        "name": { "type": "string" },
+        "role": {
+          "type": "string",
+          "enum": ["Student", "Faculty", "Admin", "SuperAdmin", "Placement Officer", "Society Head", "Events Organizer", "Library Head"]
+        },
+        "status": { "type": "string", "enum": ["Active", "Pending", "Denied"] },
+        "societyName": { "type": "string" },
+        "universityId": { "type": "string" }
+      },
+      "required": ["email", "name", "role", "status", "universityId"]
+    },
+    "University": {
+      "title": "University or College",
+      "type": "object",
+      "description": "Institution profile, branding (name, logo), and contact configuration.",
+      "properties": {
+        "name": { "type": "string" },
+        "shortName": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "tagline": { "type": "string" },
+        "type": { "type": "string", "enum": ["University", "College"] },
+        "parentUniversityName": { "type": "string" },
+        "establishmentYear": { "type": "string" },
+        "domain": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] }
+      },
+      "required": ["name", "domain"]
+    },
+    "SSOConfig": {
+      "title": "College SSO Configuration",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "providerType": { "type": "string", "enum": ["google", "microsoft", "custom_saml", "custom_oidc"] },
+        "providerName": { "type": "string" },
+        "protocol": { "type": "string", "enum": ["SAML 2.0", "OIDC"] },
+        "entityId": { "type": "string" },
+        "tenantId": { "type": "string" },
+        "ssoUrl": { "type": "string" },
+        "domain": { "type": "string" }
+      }
+    },
+    "Event": {
+      "title": "Event",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "society": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "location": { "type": "string" },
+        "venue": { "type": "string" },
+        "isVirtual": { "type": "boolean" },
+        "virtualLink": { "type": "string" },
+        "streamEmbedUrl": { "type": "string" },
+        "isWebinar": { "type": "boolean" },
+        "price": { "type": "number" },
+        "capacity": { "type": "number" },
+        "waitlistEnabled": { "type": "boolean" },
+        "imageUrl": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "status": { "type": "string", "enum": ["Draft", "Published", "Archived"] }
+      }
+    },
+    "Registration": {
+      "title": "Event Registration",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "eventId": { "type": "string" },
+        "status": { "type": "string", "enum": ["registered", "waitlisted", "attended", "cancelled"] },
+        "ticketCode": { "type": "string" },
+        "paymentStatus": { "type": "string", "enum": ["free", "paid", "pending"] }
+      }
+    },
+    "Notification": {
+      "title": "Notification",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string" },
+        "read": { "type": "boolean" }
+      }
+    },
+    "Society": {
+      "title": "Society",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "mission": { "type": "string" },
+        "history": { "type": "string" },
+        "memberCount": { "type": "number" },
+        "recruitmentOpen": { "type": "boolean" }
+      }
+    },
+    "SocietyRole": {
+      "title": "Society Role Posting",
+      "type": "object",
+      "properties": {
+        "societyId": { "type": "string" },
+        "title": { "type": "string" },
+        "status": { "type": "string", "enum": ["Open", "Closed"] }
+      }
+    },
+    "SocietyApplication": {
+      "title": "Society Application",
+      "type": "object",
+      "properties": {
+        "societyId": { "type": "string" },
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["membership", "recruitment"] },
+        "status": { "type": "string", "enum": ["Pending", "Shortlisted", "Interview Scheduled", "Accepted", "Rejected"] }
+      }
+    },
+    "Placement": {
+      "title": "Job & Internship Listing",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "company": { "type": "string" },
+        "department": { "type": "string" },
+        "location": { "type": "string" },
+        "type": { "type": "string" },
+        "status": { "type": "string", "enum": ["Open", "Closed", "Filled"] }
+      }
+    },
+    "JobApplication": {
+      "title": "Job Application",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "placementId": { "type": "string" },
+        "status": { "type": "string", "enum": ["Applied", "Shortlisted", "Interview", "Offered", "Rejected"] }
+      }
+    },
+    "MockInterview": {
+      "title": "Mock Interview Booking",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "interviewerName": { "type": "string" },
+        "topic": { "type": "string" },
+        "status": { "type": "string", "enum": ["Scheduled", "Completed", "Cancelled"] }
+      }
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["Academic", "Administrative", "Placements", "General", "Emergency", "Urgent"] },
+        "content": { "type": "string" },
+        "targetAudience": { "type": "string" }
+      }
+    },
+    "Feedback": {
+      "title": "Event Feedback",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "eventId": { "type": "string" },
+        "rating": { "type": "number" },
+        "comment": { "type": "string" }
+      }
+    },
+    "Ticket": {
+      "title": "Support Ticket",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "category": { "type": "string" },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "Closed"] },
+        "description": { "type": "string" }
+      }
+    },
+    "Resource": {
+      "title": "Academic Resource",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "type": { "type": "string", "enum": ["Study Material", "Official Document"] },
+        "category": { "type": "string" },
+        "uploadedBy": { "type": "string" },
+        "fileUrl": { "type": "string" },
+        "description": { "type": "string" }
+      }
+    },
+    "Course": {
+      "title": "Faculty Course",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "facultyId": { "type": "string" },
+        "facultyName": { "type": "string" }
+      }
+    },
+    "Enrollment": {
+      "title": "Course Enrollment",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "studentName": { "type": "string" },
+        "studentEmail": { "type": "string", "format": "email" },
+        "attendance": { "type": "number" },
+        "grade": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": { "entityName": "User", "description": "Global user profiles, career portfolios, and preferences." }
+      },
+      {
+        "path": "/universities/{universityId}",
+        "definition": { "entityName": "University", "description": "University and college profiles, logos, and domains." }
+      },
+      {
+        "path": "/universities/{universityId}/roleAssignments/{emailKey}",
+        "definition": { "entityName": "RoleAssignment", "description": "Admin-assigned role mappings keyed by sanitized normalized email." }
+      },
+      {
+        "path": "/universities/{universityId}/ssoConfig/{configId}",
+        "definition": { "entityName": "SSOConfig", "description": "University College SSO configuration." }
+      },
+      {
+        "path": "/universities/{universityId}/events/{eventId}",
+        "definition": { "entityName": "Event", "description": "University events, workshops, and webinars." }
+      },
+      {
+        "path": "/universities/{universityId}/registrations/{regId}",
+        "definition": { "entityName": "Registration", "description": "Event registrations, waitlists, and QR tickets." }
+      },
+      {
+        "path": "/universities/{universityId}/feedback/{feedbackId}",
+        "definition": { "entityName": "Feedback", "description": "Post-event ratings and reviews." }
+      },
+      {
+        "path": "/universities/{universityId}/notifications/{notifId}",
+        "definition": { "entityName": "Notification", "description": "In-app user notifications and reminders." }
+      },
+      {
+        "path": "/universities/{universityId}/societies/{societyId}",
+        "definition": { "entityName": "Society", "description": "Student clubs and society directory." }
+      },
+      {
+        "path": "/universities/{universityId}/societyRoles/{roleId}",
+        "definition": { "entityName": "SocietyRole", "description": "Open recruitment positions for societies." }
+      },
+      {
+        "path": "/universities/{universityId}/societyApplications/{appId}",
+        "definition": { "entityName": "SocietyApplication", "description": "Membership and club recruitment applications." }
+      },
+      {
+        "path": "/universities/{universityId}/placements/{placementId}",
+        "definition": { "entityName": "Placement", "description": "Job and internship opportunities." }
+      },
+      {
+        "path": "/universities/{universityId}/applications/{appId}",
+        "definition": { "entityName": "JobApplication", "description": "Placement application pipeline records." }
+      },
+      {
+        "path": "/universities/{universityId}/mockInterviews/{interviewId}",
+        "definition": { "entityName": "MockInterview", "description": "Mock interview bookings and feedback." }
+      },
+      {
+        "path": "/universities/{universityId}/announcements/{annId}",
+        "definition": { "entityName": "Announcement", "description": "Official campus news, targeted feeds, and emergency alerts." }
+      },
+      {
+        "path": "/universities/{universityId}/tickets/{ticketId}",
+        "definition": { "entityName": "Ticket", "description": "Support queries." }
+      },
+      {
+        "path": "/universities/{universityId}/resources/{resourceId}",
+        "definition": { "entityName": "Resource", "description": "Academic materials and official documents." }
+      },
+      {
+        "path": "/universities/{universityId}/courses/{courseId}",
+        "definition": { "entityName": "Course", "description": "Faculty academic courses." }
+      },
+      {
+        "path": "/universities/{universityId}/enrollments/{enrollmentId}",
+        "definition": { "entityName": "Enrollment", "description": "Student enrollments in academic courses." }
+      }
+    ]
+  }
+}

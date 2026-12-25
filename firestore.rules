@@ -1,0 +1,509 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net - default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userDocExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasRole(roles) {
+      return userDocExists() && getUserData().role in roles;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() in ['reachtorishab@gmail.com', 'reachtorishab03@gmail.com'];
+    }
+
+    function isSuperAdmin() {
+      return isBootstrapAdmin() || hasRole(['SuperAdmin']);
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || hasRole(['Admin']);
+    }
+
+    function isStaff() {
+      return isAdmin() || hasRole(['Faculty', 'Placement Officer', 'Society Head', 'Events Organizer', 'Library Head']);
+    }
+
+    function isCollegeMember(universityId) {
+      return userDocExists() && getUserData().universityId == universityId;
+    }
+
+    function isCollegeAdmin(universityId) {
+      return isSuperAdmin() || (hasRole(['Admin']) && isCollegeMember(universityId));
+    }
+
+    function isCollegeStaff(universityId) {
+      return isSuperAdmin() || (isStaff() && isCollegeMember(universityId));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9._-]+$');
+    }
+
+    function isValidUniversity(data) {
+      return data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 160
+        && data.domain is string
+        && data.domain.size() > 0
+        && data.domain.size() <= 160
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 900000));
+    }
+
+    function isValidUser(data) {
+      return data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 120
+        && data.email is string
+        && data.email.size() <= 200
+        && data.role in ['Student', 'Faculty', 'Admin', 'SuperAdmin', 'Placement Officer', 'Society Head', 'Events Organizer', 'Library Head']
+        && data.status in ['Active', 'Pending', 'Denied']
+        && data.universityId is string
+        && data.universityId.size() <= 64;
+    }
+
+    function hasVerifiedEmailMatch(emailValue) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email != null
+        && emailValue is string
+        && emailValue.lower() == request.auth.token.email.lower();
+    }
+
+    function roleAssignmentPath(universityId, emailKey) {
+      return /databases/$(database)/documents/universities/$(universityId)/roleAssignments/$(emailKey);
+    }
+
+    function hasVerifiedRoleAssignment(data) {
+      return isValidId(data.universityId)
+        && ('emailKey' in data)
+        && isValidId(data.emailKey)
+        && hasVerifiedEmailMatch(data.email)
+        && exists(roleAssignmentPath(data.universityId, data.emailKey))
+        && get(roleAssignmentPath(data.universityId, data.emailKey)).data.email == request.auth.token.email.lower()
+        && get(roleAssignmentPath(data.universityId, data.emailKey)).data.role == data.role
+        && get(roleAssignmentPath(data.universityId, data.emailKey)).data.status == data.status
+        && (
+          data.role != 'Society Head'
+          || !('societyName' in get(roleAssignmentPath(data.universityId, data.emailKey)).data)
+          || (('societyName' in data) && data.societyName == get(roleAssignmentPath(data.universityId, data.emailKey)).data.societyName)
+        );
+    }
+
+    function isSelfBootstrapSuperAdmin(data) {
+      return isBootstrapAdmin()
+        && hasVerifiedEmailMatch(data.email)
+        && data.role == 'SuperAdmin'
+        && data.status == 'Active';
+    }
+
+    function isValidRoleAssignment(data, universityId, emailKey) {
+      return data.email is string
+        && data.email.size() > 0
+        && data.email.size() <= 200
+        && data.email == data.email.lower()
+        && data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 120
+        && data.role in ['Student', 'Faculty', 'Admin', 'SuperAdmin', 'Placement Officer', 'Society Head', 'Events Organizer', 'Library Head']
+        && data.status in ['Active', 'Pending', 'Denied']
+        && data.universityId == universityId
+        && (!('emailKey' in data) || data.emailKey == emailKey);
+    }
+
+    function isValidEvent(data) {
+      return data.title is string
+        && data.title.size() >= 3
+        && data.title.size() <= 160
+        && data.society is string
+        && data.society.size() > 0
+        && data.society.size() <= 160
+        && data.description is string
+        && data.description.size() <= 5000
+        && data.status in ['Draft', 'Published', 'Archived'];
+    }
+
+    function isValidRegistration(data) {
+      return data.userId is string
+        && data.userId.size() <= 128
+        && data.eventId is string
+        && data.eventId.size() <= 128
+        && data.status in ['registered', 'waitlisted', 'attended', 'cancelled'];
+    }
+
+    function isValidFeedback(data) {
+      return data.userId is string
+        && data.userId.size() <= 128
+        && data.rating is number
+        && data.rating >= 1
+        && data.rating <= 5
+        && data.comment is string
+        && data.comment.size() >= 1
+        && data.comment.size() <= 2000;
+    }
+
+    function isValidTicket(data) {
+      return data.studentId is string
+        && data.studentId.size() <= 128
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 200
+        && data.description is string
+        && data.description.size() <= 4000
+        && data.status in ['Open', 'In Progress', 'Closed'];
+    }
+
+    function isValidResource(data) {
+      return data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 200
+        && data.type in ['Study Material', 'Official Document']
+        && data.description is string
+        && data.description.size() <= 3000;
+    }
+
+    function isValidCourse(data) {
+      return data.code is string
+        && data.code.size() > 0
+        && data.code.size() <= 32
+        && data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 160
+        && data.facultyId is string
+        && data.facultyId.size() <= 128;
+    }
+
+    function isValidEnrollment(data) {
+      return data.courseId is string
+        && data.courseId.size() > 0
+        && data.courseId.size() <= 128
+        && data.studentName is string
+        && data.studentName.size() > 0
+        && data.studentName.size() <= 120
+        && data.studentEmail is string
+        && data.studentEmail.size() <= 200;
+    }
+
+    // Connectivity probe path
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // User Profiles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperAdmin() || isCollegeStaff(resource.data.universityId));
+      allow list: if isStaff();
+      allow create: if isValidId(userId)
+        && isValidUser(request.resource.data)
+        && (
+          isSuperAdmin()
+          || (isCollegeAdmin(request.resource.data.universityId) && request.resource.data.role != 'SuperAdmin')
+          || (
+            isOwner(userId)
+            && (
+              (request.resource.data.role == 'Student' && request.resource.data.status == 'Active')
+              || isSelfBootstrapSuperAdmin(request.resource.data)
+              || hasVerifiedRoleAssignment(request.resource.data)
+            )
+          )
+        );
+      allow update: if isValidId(userId)
+        && isValidUser(request.resource.data)
+        && (
+          isSuperAdmin()
+          || (isCollegeAdmin(resource.data.universityId) && request.resource.data.universityId == resource.data.universityId && request.resource.data.role != 'SuperAdmin')
+          || (
+            isOwner(userId)
+            && (
+              !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'universityId'])
+              || (
+                request.resource.data.role == 'Student'
+                && request.resource.data.status == 'Active'
+                && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status'])
+              )
+              || isSelfBootstrapSuperAdmin(request.resource.data)
+              || hasVerifiedRoleAssignment(request.resource.data)
+            )
+          )
+        );
+      allow delete: if isValidId(userId) && (isSuperAdmin() || (isCollegeAdmin(resource.data.universityId) && resource.data.role != 'SuperAdmin'));
+    }
+
+    // University & College Scoped Resources
+    match /universities/{universityId} {
+      allow get: if isValidId(universityId);
+      allow list: if true;
+      allow create: if isValidId(universityId) && isValidUniversity(request.resource.data) && (isSuperAdmin() || (universityId == 'university-1' && isCollegeAdmin(universityId)));
+      allow update: if isValidId(universityId) && isValidUniversity(request.resource.data) && isCollegeAdmin(universityId);
+      allow delete: if isValidId(universityId) && isSuperAdmin();
+
+      // Email-to-Role Assignments (Admin-managed per college, readable by Admin or verified matching user)
+      match /roleAssignments/{emailKey} {
+        allow get: if isValidId(universityId)
+          && isValidId(emailKey)
+          && isSignedIn()
+          && (
+            isCollegeAdmin(universityId)
+            || resource == null
+            || (
+              request.auth.token.email_verified == true
+              && request.auth.token.email != null
+              && resource.data.email == request.auth.token.email.lower()
+            )
+          );
+        allow list: if isValidId(universityId) && isCollegeAdmin(universityId);
+        allow create, update: if isValidId(universityId)
+          && isValidId(emailKey)
+          && isCollegeAdmin(universityId)
+          && isValidRoleAssignment(request.resource.data, universityId, emailKey)
+          && (request.resource.data.role != 'SuperAdmin' || isSuperAdmin());
+        allow delete: if isValidId(universityId) && isValidId(emailKey) && isCollegeAdmin(universityId);
+      }
+
+      // College SSO configuration (public non-secret login metadata)
+      match /ssoConfig/{configId} {
+        allow get: if isValidId(universityId) && isValidId(configId);
+        allow list: if isValidId(universityId);
+        allow write: if isValidId(universityId) && isValidId(configId) && isCollegeAdmin(universityId);
+      }
+
+      // Events
+      match /events/{eventId} {
+        allow get: if isValidId(universityId) && isValidId(eventId) && isSignedIn();
+        allow list: if isValidId(universityId) && isSignedIn();
+        allow create: if isValidId(universityId)
+          && isValidId(eventId)
+          && isValidEvent(request.resource.data)
+          && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Faculty', 'Society Head', 'Events Organizer'])));
+        allow update: if isValidId(universityId)
+          && isValidId(eventId)
+          && isValidEvent(request.resource.data)
+          && ((isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Faculty', 'Society Head', 'Events Organizer']))) || (
+            isSignedIn()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['registeredCount'])
+            && request.resource.data.registeredCount is number
+            && request.resource.data.registeredCount >= 0
+          ));
+        allow delete: if isValidId(universityId)
+          && isValidId(eventId)
+          && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Events Organizer', 'Society Head'])));
+      }
+
+      // Event Registrations & Tickets
+      match /registrations/{regId} {
+        allow get: if isValidId(universityId)
+          && isValidId(regId)
+          && isSignedIn()
+          && (resource.data.userId == request.auth.uid || isCollegeStaff(universityId));
+        allow list: if isValidId(universityId)
+          && isSignedIn()
+          && (resource.data.userId == request.auth.uid || isCollegeStaff(universityId));
+        allow create: if isValidId(universityId)
+          && isValidId(regId)
+          && isSignedIn()
+          && isValidRegistration(request.resource.data)
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.status in ['registered', 'waitlisted'];
+        allow update: if isValidId(universityId)
+          && isValidId(regId)
+          && isSignedIn()
+          && isValidRegistration(request.resource.data)
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.eventId == resource.data.eventId
+          && (isCollegeStaff(universityId) || (
+            resource.data.userId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reminder24hSent', 'reminder1hSent', 'paymentStatus', 'amountPaid', 'stripeSessionId'])
+          ));
+        allow delete: if isValidId(universityId)
+          && isValidId(regId)
+          && (isCollegeStaff(universityId) || (isSignedIn() && resource.data.userId == request.auth.uid));
+      }
+
+      // Event Feedback
+      match /feedback/{feedbackId} {
+        allow get: if isValidId(universityId) && isValidId(feedbackId) && isSignedIn();
+        allow list: if isValidId(universityId) && isSignedIn();
+        allow create: if isValidId(universityId)
+          && isValidId(feedbackId)
+          && isSignedIn()
+          && isValidFeedback(request.resource.data)
+          && request.resource.data.userId == request.auth.uid;
+        allow update: if isValidId(universityId)
+          && isValidId(feedbackId)
+          && isSignedIn()
+          && isValidFeedback(request.resource.data)
+          && (isCollegeAdmin(universityId) || resource.data.userId == request.auth.uid);
+        allow delete: if isValidId(universityId)
+          && isValidId(feedbackId)
+          && (isCollegeAdmin(universityId) || (isSignedIn() && resource.data.userId == request.auth.uid));
+      }
+
+      // In-App Notifications
+      match /notifications/{notifId} {
+        allow get: if isValidId(universityId) && isValidId(notifId) && isSignedIn() && resource.data.userId == request.auth.uid;
+        allow list: if isValidId(universityId) && isSignedIn() && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(universityId)
+          && isValidId(notifId)
+          && isSignedIn()
+          && request.resource.data.userId is string
+          && request.resource.data.title is string
+          && request.resource.data.title.size() <= 200
+          && (request.resource.data.userId == request.auth.uid || isCollegeStaff(universityId));
+        allow update: if isValidId(universityId)
+          && isValidId(notifId)
+          && isSignedIn()
+          && resource.data.userId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+        allow delete: if isValidId(universityId) && isValidId(notifId) && isSignedIn() && resource.data.userId == request.auth.uid;
+      }
+
+      // Societies & Clubs
+      match /societies/{societyId} {
+        allow get: if isValidId(universityId) && isValidId(societyId) && isSignedIn();
+        allow list: if isValidId(universityId) && isSignedIn();
+        allow create: if isValidId(universityId)
+          && isValidId(societyId)
+          && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Society Head'])))
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 160;
+        allow update: if isValidId(universityId)
+          && isValidId(societyId)
+          && ((isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Society Head']))) || (
+            isSignedIn()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberCount'])
+          ));
+        allow delete: if isValidId(universityId) && isValidId(societyId) && isCollegeAdmin(universityId);
+      }
+
+      // Society Recruitment Roles
+      match /societyRoles/{roleId} {
+        allow get: if isValidId(universityId) && isValidId(roleId) && isSignedIn();
+        allow list: if isValidId(universityId) && isSignedIn();
+        allow write: if isValidId(universityId) && isValidId(roleId) && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Society Head'])));
+      }
+
+      // Society Membership & Recruitment Applications
+      match /societyApplications/{appId} {
+        allow get: if isValidId(universityId) && isValidId(appId) && isSignedIn() && (
+          resource.data.userId == request.auth.uid || isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Society Head']))
+        );
+        allow list: if isValidId(universityId) && isSignedIn() && (
+          resource.data.userId == request.auth.uid || isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Society Head']))
+        );
+        allow create: if isValidId(universityId)
+          && isValidId(appId)
+          && isSignedIn()
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.status == 'Pending';
+        allow update: if isValidId(universityId) && isValidId(appId) && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Society Head'])));
+        allow delete: if isValidId(universityId) && isValidId(appId) && (isCollegeAdmin(universityId) || (isSignedIn() && resource.data.userId == request.auth.uid));
+      }
+
+      // Placements & Jobs
+      match /placements/{placementId} {
+        allow get: if isValidId(universityId) && isValidId(placementId) && isSignedIn();
+        allow list: if isValidId(universityId) && isSignedIn();
+        allow write: if isValidId(universityId) && isValidId(placementId) && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Placement Officer'])));
+      }
+
+      // Placement Applications
+      match /applications/{appId} {
+        allow get: if isValidId(universityId) && isValidId(appId) && isSignedIn() && (
+          resource.data.userId == request.auth.uid || isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Placement Officer']))
+        );
+        allow list: if isValidId(universityId) && isSignedIn() && (
+          resource.data.userId == request.auth.uid || isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Placement Officer']))
+        );
+        allow create: if isValidId(universityId)
+          && isValidId(appId)
+          && isSignedIn()
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.status == 'Applied';
+        allow update: if isValidId(universityId) && isValidId(appId) && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Placement Officer'])));
+        allow delete: if isValidId(universityId) && isValidId(appId) && (isCollegeAdmin(universityId) || (isSignedIn() && resource.data.userId == request.auth.uid));
+      }
+
+      // Mock Interviews
+      match /mockInterviews/{interviewId} {
+        allow get: if isValidId(universityId) && isValidId(interviewId) && isSignedIn() && (
+          resource.data.studentId == request.auth.uid || isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Placement Officer', 'Faculty']))
+        );
+        allow list: if isValidId(universityId) && isSignedIn() && (
+          resource.data.studentId == request.auth.uid || isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Placement Officer', 'Faculty']))
+        );
+        allow create: if isValidId(universityId) && isValidId(interviewId) && isSignedIn() && request.resource.data.studentId == request.auth.uid;
+        allow update: if isValidId(universityId) && isValidId(interviewId) && isSignedIn() && (
+          resource.data.studentId == request.auth.uid || isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Placement Officer', 'Faculty']))
+        );
+        allow delete: if isValidId(universityId) && isValidId(interviewId) && (isCollegeAdmin(universityId) || (isSignedIn() && resource.data.studentId == request.auth.uid));
+      }
+
+      // News, Announcements & Emergency Alerts
+      match /announcements/{annId} {
+        allow get: if isValidId(universityId) && isValidId(annId) && isSignedIn();
+        allow list: if isValidId(universityId) && isSignedIn();
+        allow create, delete: if isValidId(universityId) && isValidId(annId) && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Faculty'])));
+        allow update: if isValidId(universityId) && isValidId(annId) && ((isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Faculty']))) || (
+          isSignedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy', 'bookmarkedBy', 'acknowledgedBy'])
+        ));
+      }
+
+      // Support Tickets
+      match /tickets/{ticketId} {
+        allow get: if isValidId(universityId) && isValidId(ticketId) && isSignedIn() && (resource.data.studentId == request.auth.uid || isCollegeStaff(universityId));
+        allow list: if isValidId(universityId) && isSignedIn() && (resource.data.studentId == request.auth.uid || isCollegeStaff(universityId));
+        allow create: if isValidId(universityId) && isValidId(ticketId) && isSignedIn() && isValidTicket(request.resource.data) && request.resource.data.studentId == request.auth.uid;
+        allow update: if isValidId(universityId) && isValidId(ticketId) && isValidTicket(request.resource.data) && isCollegeStaff(universityId);
+        allow delete: if isValidId(universityId) && isValidId(ticketId) && isCollegeAdmin(universityId);
+      }
+
+      // Academic Resources
+      match /resources/{resourceId} {
+        allow get: if isValidId(universityId) && isValidId(resourceId) && isSignedIn();
+        allow list: if isValidId(universityId) && isSignedIn();
+        allow create, update: if isValidId(universityId) && isValidId(resourceId) && isValidResource(request.resource.data) && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Faculty', 'Library Head'])));
+        allow delete: if isValidId(universityId) && isValidId(resourceId) && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Faculty', 'Library Head'])));
+      }
+
+      // Faculty Courses
+      match /courses/{courseId} {
+        allow get: if isValidId(universityId) && isValidId(courseId) && isSignedIn();
+        allow list: if isValidId(universityId) && isSignedIn();
+        allow create, update: if isValidId(universityId) && isValidId(courseId) && isValidCourse(request.resource.data) && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Faculty'])));
+        allow delete: if isValidId(universityId) && isValidId(courseId) && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Faculty']) && resource.data.facultyId == request.auth.uid));
+      }
+
+      // Course Enrollments
+      match /enrollments/{enrollmentId} {
+        allow get: if isValidId(universityId) && isValidId(enrollmentId) && isSignedIn() && (resource.data.studentId == request.auth.uid || isCollegeStaff(universityId));
+        allow list: if isValidId(universityId) && isSignedIn() && (resource.data.studentId == request.auth.uid || isCollegeStaff(universityId));
+        allow create, update: if isValidId(universityId) && isValidId(enrollmentId) && isValidEnrollment(request.resource.data) && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Faculty'])));
+        allow delete: if isValidId(universityId) && isValidId(enrollmentId) && (isCollegeAdmin(universityId) || (isCollegeMember(universityId) && hasRole(['Faculty'])));
+      }
+    }
+  }
+}
